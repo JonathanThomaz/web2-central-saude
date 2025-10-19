@@ -31,6 +31,11 @@
                             <li class="nav-item">
                                 <a class="nav-link text-dark" asp-area="" asp-controller="TbProfissionals" asp-action="Index">Meus Dados</a>
                             </li>
+                            <li class="nav-item">
+                                <a class="nav-link text-dark" asp-area="" asp-controller="MeusPacientes" asp-action="Index">
+                                    <i class="fas fa-users"></i> Meus Pacientes
+                                </a>
+                            </li>
                         }
                         @if (User.IsInRole("GerenteMedico") || User.IsInRole("GerenteNutricionista") || User.IsInRole("GerenteGeral"))
                         {
