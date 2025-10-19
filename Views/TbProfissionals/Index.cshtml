@@ -1,15 +1,12 @@
 ﻿@model IEnumerable<Projeto1_Web2_IF_Jonathan.Models.TbProfissional>
 
 @{
-    ViewData["Title"] = "Index";
+    ViewData["Title"] = "Meus Dados";
     Layout = "~/Views/Shared/_Layout.cshtml";
 }
 
-<h1>Index</h1>
-
-<p>
-    <a asp-action="Create">Create New</a>
-</p>
+<h1>Meus Dados de Profissional</h1>
+<hr />
 <table class="table">
     <thead>
         <tr>
@@ -140,9 +137,8 @@
                 @Html.DisplayFor(modelItem => item.IdTipoAcessoNavigation.Nome)
             </td>
             <td>
-                <a asp-action="Edit" asp-route-id="@item.IdProfissional">Edit</a> |
-                <a asp-action="Details" asp-route-id="@item.IdProfissional">Details</a> |
-                <a asp-action="Delete" asp-route-id="@item.IdProfissional">Delete</a>
+                <a asp-action="Details" asp-route-id="@item.IdProfissional" class="btn btn-sm btn-info">Visualizar</a>
+                <a asp-action="Edit" asp-route-id="@item.IdProfissional" class="btn btn-sm btn-primary">Editar</a>
             </td>
         </tr>
 }
