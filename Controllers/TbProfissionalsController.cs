@@ -33,6 +33,7 @@ namespace Projeto1_Web2_IF_Jonathan.Controllers
             var profissional = await _context.TbProfissional
                 .Include(t => t.IdCidadeNavigation)
                 .Include(t => t.IdContratoNavigation)
+                    .ThenInclude(c => c.IdPlanoNavigation)
                 .Include(t => t.IdTipoAcessoNavigation)
                 .Where(t => t.IdUser == userId)
                 .ToListAsync();
@@ -53,6 +54,7 @@ namespace Projeto1_Web2_IF_Jonathan.Controllers
             var tbProfissional = await _context.TbProfissional
                 .Include(t => t.IdCidadeNavigation)
                 .Include(t => t.IdContratoNavigation)
+                    .ThenInclude(c => c.IdPlanoNavigation)
                 .Include(t => t.IdTipoAcessoNavigation)
                 .FirstOrDefaultAsync(m => m.IdProfissional == id);
             
@@ -74,9 +76,37 @@ namespace Projeto1_Web2_IF_Jonathan.Controllers
         [AllowAnonymous]
         public IActionResult Register()
         {
-            ViewData["IdCidade"] = new SelectList(_context.TbCidade, "IdCidade", "Nome");
-            ViewData["IdContrato"] = new SelectList(_context.TbContrato, "IdContrato", "IdContrato");
+            ViewData["IdEstado"] = new SelectList(_context.TbEstado.OrderBy(e => e.Nome), "IdEstado", "Nome");
+            ViewData["IdCidade"] = new SelectList(Enumerable.Empty<TbCidade>(), "IdCidade", "Nome");
+            
+            // Carregar contratos com nome do plano e datas
+            var contratos = _context.TbContrato
+                .Include(c => c.IdPlanoNavigation)
+                .Select(c => new
+                {
+                    c.IdContrato,
+                    NomeExibicao = c.IdPlanoNavigation.Nome + " (Contrato #" + c.IdContrato + ")" +
+                                   (c.DataInicio.HasValue ? " - " + c.DataInicio.Value.ToString("dd/MM/yyyy") : "") +
+                                   (c.DataFim.HasValue ? " até " + c.DataFim.Value.ToString("dd/MM/yyyy") : "")
+                })
+                .ToList();
+            
+            ViewData["IdContrato"] = new SelectList(contratos, "IdContrato", "NomeExibicao");
             return View();
+        }
+
+        // GET: API para buscar cidades por estado
+        [AllowAnonymous]
+        [HttpGet]
+        public JsonResult GetCidadesByEstado(int idEstado)
+        {
+            var cidades = _context.TbCidade
+                .Where(c => c.IdEstado == idEstado)
+                .OrderBy(c => c.Nome)
+                .Select(c => new { value = c.IdCidade, text = c.Nome })
+                .ToList();
+            
+            return Json(cidades);
         }
 
         // POST: TbProfissionals/Register
@@ -92,8 +122,22 @@ namespace Projeto1_Web2_IF_Jonathan.Controllers
                 if (cpfExistente)
                 {
                     ModelState.AddModelError("Cpf", "Este CPF já está cadastrado.");
-                    ViewData["IdCidade"] = new SelectList(_context.TbCidade, "IdCidade", "Nome", model.IdCidade);
-                    ViewData["IdContrato"] = new SelectList(_context.TbContrato, "IdContrato", "IdContrato", model.IdContrato);
+                    
+                    ViewData["IdEstado"] = new SelectList(_context.TbEstado.OrderBy(e => e.Nome), "IdEstado", "Nome");
+                    ViewData["IdCidade"] = new SelectList(_context.TbCidade.Where(c => c.IdEstado == model.IdEstado).OrderBy(c => c.Nome), "IdCidade", "Nome", model.IdCidade);
+                    
+                    var contratos = _context.TbContrato
+                        .Include(c => c.IdPlanoNavigation)
+                        .Select(c => new
+                        {
+                            c.IdContrato,
+                            NomeExibicao = c.IdPlanoNavigation.Nome + " (Contrato #" + c.IdContrato + ")" +
+                                           (c.DataInicio.HasValue ? " - " + c.DataInicio.Value.ToString("dd/MM/yyyy") : "") +
+                                           (c.DataFim.HasValue ? " até " + c.DataFim.Value.ToString("dd/MM/yyyy") : "")
+                        })
+                        .ToList();
+                    ViewData["IdContrato"] = new SelectList(contratos, "IdContrato", "NomeExibicao", model.IdContrato);
+                    
                     return View(model);
                 }
 
@@ -127,8 +171,8 @@ namespace Projeto1_Web2_IF_Jonathan.Controllers
                         Numero = model.Numero,
                         Bairro = model.Bairro,
                         Cep = model.Cep,
-                        Cidade = model.Cidade,
-                        Estado = model.Estado,
+                        Cidade = null, // Removido - usar IdCidade
+                        Estado = null, // Removido - usar IdEstado via IdCidade
                         Ddd1 = model.Ddd1,
                         Ddd2 = model.Ddd2,
                         Telefone1 = model.Telefone1,
@@ -153,8 +197,21 @@ namespace Projeto1_Web2_IF_Jonathan.Controllers
                 }
             }
 
-            ViewData["IdCidade"] = new SelectList(_context.TbCidade, "IdCidade", "Nome", model.IdCidade);
-            ViewData["IdContrato"] = new SelectList(_context.TbContrato, "IdContrato", "IdContrato", model.IdContrato);
+            ViewData["IdEstado"] = new SelectList(_context.TbEstado.OrderBy(e => e.Nome), "IdEstado", "Nome", model.IdEstado);
+            ViewData["IdCidade"] = new SelectList(_context.TbCidade.Where(c => c.IdEstado == model.IdEstado).OrderBy(c => c.Nome), "IdCidade", "Nome", model.IdCidade);
+            
+            var contratosRetorno = _context.TbContrato
+                .Include(c => c.IdPlanoNavigation)
+                .Select(c => new
+                {
+                    c.IdContrato,
+                    NomeExibicao = c.IdPlanoNavigation.Nome + " (Contrato #" + c.IdContrato + ")" +
+                                   (c.DataInicio.HasValue ? " - " + c.DataInicio.Value.ToString("dd/MM/yyyy") : "") +
+                                   (c.DataFim.HasValue ? " até " + c.DataFim.Value.ToString("dd/MM/yyyy") : "")
+                })
+                .ToList();
+            ViewData["IdContrato"] = new SelectList(contratosRetorno, "IdContrato", "NomeExibicao", model.IdContrato);
+            
             return View(model);
         }
 
@@ -209,8 +266,25 @@ namespace Projeto1_Web2_IF_Jonathan.Controllers
                 return Forbid();
             }
 
-            ViewData["IdCidade"] = new SelectList(_context.TbCidade, "IdCidade", "Nome", tbProfissional.IdCidade);
-            ViewData["IdContrato"] = new SelectList(_context.TbContrato, "IdContrato", "IdContrato", tbProfissional.IdContrato);
+            // Obter o IdEstado da cidade selecionada
+            var cidade = await _context.TbCidade.FindAsync(tbProfissional.IdCidade);
+            var idEstado = cidade?.IdEstado;
+
+            ViewData["IdEstado"] = new SelectList(_context.TbEstado.OrderBy(e => e.Nome), "IdEstado", "Nome", idEstado);
+            ViewData["IdCidade"] = new SelectList(_context.TbCidade.Where(c => c.IdEstado == idEstado).OrderBy(c => c.Nome), "IdCidade", "Nome", tbProfissional.IdCidade);
+            
+            var contratos = _context.TbContrato
+                .Include(c => c.IdPlanoNavigation)
+                .Select(c => new
+                {
+                    c.IdContrato,
+                    NomeExibicao = c.IdPlanoNavigation.Nome + " (Contrato #" + c.IdContrato + ")" +
+                                   (c.DataInicio.HasValue ? " - " + c.DataInicio.Value.ToString("dd/MM/yyyy") : "") +
+                                   (c.DataFim.HasValue ? " até " + c.DataFim.Value.ToString("dd/MM/yyyy") : "")
+                })
+                .ToList();
+            ViewData["IdContrato"] = new SelectList(contratos, "IdContrato", "NomeExibicao", tbProfissional.IdContrato);
+            
             ViewData["IdTipoAcesso"] = new SelectList(_context.TbTipoAcesso, "IdTipoAcesso", "Nome", tbProfissional.IdTipoAcesso);
             return View(tbProfissional);
         }
@@ -260,8 +334,26 @@ namespace Projeto1_Web2_IF_Jonathan.Controllers
                 }
                 return RedirectToAction(nameof(Index));
             }
-            ViewData["IdCidade"] = new SelectList(_context.TbCidade, "IdCidade", "Nome", tbProfissional.IdCidade);
-            ViewData["IdContrato"] = new SelectList(_context.TbContrato, "IdContrato", "IdContrato", tbProfissional.IdContrato);
+            
+            // Obter o IdEstado da cidade selecionada
+            var cidadeEdit = await _context.TbCidade.FindAsync(tbProfissional.IdCidade);
+            var idEstadoEdit = cidadeEdit?.IdEstado;
+
+            ViewData["IdEstado"] = new SelectList(_context.TbEstado.OrderBy(e => e.Nome), "IdEstado", "Nome", idEstadoEdit);
+            ViewData["IdCidade"] = new SelectList(_context.TbCidade.Where(c => c.IdEstado == idEstadoEdit).OrderBy(c => c.Nome), "IdCidade", "Nome", tbProfissional.IdCidade);
+            
+            var contratosEdit = _context.TbContrato
+                .Include(c => c.IdPlanoNavigation)
+                .Select(c => new
+                {
+                    c.IdContrato,
+                    NomeExibicao = c.IdPlanoNavigation.Nome + " (Contrato #" + c.IdContrato + ")" +
+                                   (c.DataInicio.HasValue ? " - " + c.DataInicio.Value.ToString("dd/MM/yyyy") : "") +
+                                   (c.DataFim.HasValue ? " até " + c.DataFim.Value.ToString("dd/MM/yyyy") : "")
+                })
+                .ToList();
+            ViewData["IdContrato"] = new SelectList(contratosEdit, "IdContrato", "NomeExibicao", tbProfissional.IdContrato);
+            
             ViewData["IdTipoAcesso"] = new SelectList(_context.TbTipoAcesso, "IdTipoAcesso", "Nome", tbProfissional.IdTipoAcesso);
             return View(tbProfissional);
         }

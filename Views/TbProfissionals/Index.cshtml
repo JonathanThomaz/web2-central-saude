@@ -131,7 +131,37 @@
                 @Html.DisplayFor(modelItem => item.IdCidadeNavigation.IdCidade)
             </td>
             <td>
-                @Html.DisplayFor(modelItem => item.IdContratoNavigation.IdContrato)
+                @if (item.IdContratoNavigation?.IdPlanoNavigation != null)
+                {
+                    <strong>@item.IdContratoNavigation.IdPlanoNavigation.Nome</strong>
+                    <text> (#@item.IdContratoNavigation.IdContrato)</text>
+                    <br />
+                    @if (item.IdContratoNavigation.DataInicio.HasValue || item.IdContratoNavigation.DataFim.HasValue)
+                    {
+                        <small class="text-muted">
+                            @if (item.IdContratoNavigation.DataInicio.HasValue)
+                            {
+                                <text>@item.IdContratoNavigation.DataInicio.Value.ToString("dd/MM/yyyy")</text>
+                            }
+                            @if (item.IdContratoNavigation.DataInicio.HasValue && item.IdContratoNavigation.DataFim.HasValue)
+                            {
+                                <text> - </text>
+                            }
+                            @if (item.IdContratoNavigation.DataFim.HasValue)
+                            {
+                                <text>@item.IdContratoNavigation.DataFim.Value.ToString("dd/MM/yyyy")</text>
+                            }
+                        </small>
+                    }
+                }
+                else if (item.IdContratoNavigation != null)
+                {
+                    <text>Contrato #@item.IdContratoNavigation.IdContrato</text>
+                }
+                else
+                {
+                    <text>-</text>
+                }
             </td>
             <td>
                 @Html.DisplayFor(modelItem => item.IdTipoAcessoNavigation.Nome)

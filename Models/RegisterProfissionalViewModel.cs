@@ -61,14 +61,6 @@ namespace Projeto1_Web2_IF_Jonathan.Models
         [Display(Name = "CEP")]
         public string Cep { get; set; } = string.Empty;
 
-        [StringLength(100)]
-        [Display(Name = "Cidade")]
-        public string? Cidade { get; set; }
-
-        [StringLength(2)]
-        [Display(Name = "Estado")]
-        public string? Estado { get; set; }
-
         [StringLength(2)]
         [Display(Name = "DDD")]
         public string? Ddd1 { get; set; }
@@ -87,6 +79,9 @@ namespace Projeto1_Web2_IF_Jonathan.Models
 
         [Display(Name = "ID Cidade")]
         public int IdCidade { get; set; }
+
+        [Display(Name = "ID Estado")]
+        public int? IdEstado { get; set; }
 
         [Display(Name = "ID Contrato")]
         public int IdContrato { get; set; }

@@ -61,7 +61,7 @@
                         </div>
                         <div class="col-md-4 mb-3">
                             <label asp-for="Cpf" class="control-label"></label>
-                            <input asp-for="Cpf" class="form-control" placeholder="000.000.000-00" />
+                            <input asp-for="Cpf" id="Cpf" class="form-control" placeholder="000.000.000-00" maxlength="14" />
                             <span asp-validation-for="Cpf" class="text-danger"></span>
                         </div>
                         <div class="col-md-6 mb-3">
@@ -83,7 +83,7 @@
                     <div class="row">
                         <div class="col-md-4 mb-3">
                             <label asp-for="Cep" class="control-label"></label>
-                            <input asp-for="Cep" class="form-control" placeholder="00000-000" />
+                            <input asp-for="Cep" id="Cep" class="form-control" placeholder="00000-000" maxlength="9" />
                             <span asp-validation-for="Cep" class="text-danger"></span>
                         </div>
                         <div class="col-md-8 mb-3">
@@ -102,19 +102,16 @@
                             <span asp-validation-for="Bairro" class="text-danger"></span>
                         </div>
                         <div class="col-md-6 mb-3">
-                            <label asp-for="Cidade" class="control-label"></label>
-                            <input asp-for="Cidade" class="form-control" />
-                            <span asp-validation-for="Cidade" class="text-danger"></span>
+                            <label asp-for="IdEstado" class="control-label">Estado</label>
+                            <select asp-for="IdEstado" class="form-control" asp-items="ViewBag.IdEstado" id="selectEstado">
+                                <option value="">Selecione o Estado</option>
+                            </select>
+                            <span asp-validation-for="IdEstado" class="text-danger"></span>
                         </div>
-                        <div class="col-md-3 mb-3">
-                            <label asp-for="Estado" class="control-label"></label>
-                            <input asp-for="Estado" class="form-control" placeholder="UF" maxlength="2" />
-                            <span asp-validation-for="Estado" class="text-danger"></span>
-                        </div>
-                        <div class="col-md-3 mb-3">
-                            <label asp-for="IdCidade" class="control-label"></label>
-                            <select asp-for="IdCidade" class="form-control" asp-items="ViewBag.IdCidade">
-                                <option value="">Selecione</option>
+                        <div class="col-md-6 mb-3">
+                            <label asp-for="IdCidade" class="control-label">Cidade</label>
+                            <select asp-for="IdCidade" class="form-control" asp-items="ViewBag.IdCidade" id="selectCidade">
+                                <option value="">Primeiro selecione o Estado</option>
                             </select>
                             <span asp-validation-for="IdCidade" class="text-danger"></span>
                         </div>
@@ -132,7 +129,7 @@
                         </div>
                         <div class="col-md-4 mb-3">
                             <label asp-for="Telefone1" class="control-label"></label>
-                            <input asp-for="Telefone1" class="form-control" placeholder="00000-0000" />
+                            <input asp-for="Telefone1" id="Telefone1" class="form-control" placeholder="(00) 00000-0000" maxlength="15" />
                             <span asp-validation-for="Telefone1" class="text-danger"></span>
                         </div>
                         <div class="col-md-2 mb-3">
@@ -142,7 +139,7 @@
                         </div>
                         <div class="col-md-4 mb-3">
                             <label asp-for="Telefone2" class="control-label"></label>
-                            <input asp-for="Telefone2" class="form-control" placeholder="00000-0000" />
+                            <input asp-for="Telefone2" id="Telefone2" class="form-control" placeholder="(00) 00000-0000" maxlength="15" />
                             <span asp-validation-for="Telefone2" class="text-danger"></span>
                         </div>
                     </div>
@@ -179,11 +176,100 @@
 @section Scripts {
     @{await Html.RenderPartialAsync("_ValidationScriptsPartial");}
     <script>
+        // Função para aplicar máscara de CPF
+        function mascaraCpf(valor) {
+            return valor
+                .replace(/\D/g, '') // Remove tudo que não é dígito
+                .replace(/(\d{3})(\d)/, '$1.$2') // Coloca ponto após os 3 primeiros dígitos
+                .replace(/(\d{3})(\d)/, '$1.$2') // Coloca ponto após os 3 segundos dígitos
+                .replace(/(\d{3})(\d{1,2})$/, '$1-$2'); // Coloca hífen antes dos 2 últimos dígitos
+        }
+
+        // Função para aplicar máscara de CEP
+        function mascaraCep(valor) {
+            return valor
+                .replace(/\D/g, '')
+                .replace(/(\d{5})(\d)/, '$1-$2')
+                .replace(/(-\d{3})\d+?$/, '$1'); // Limita a 8 dígitos
+        }
+
+        // Função para aplicar máscara de telefone (celular ou fixo)
+        function mascaraTelefone(valor) {
+            valor = valor.replace(/\D/g, '');
+            
+            if (valor.length <= 10) {
+                // Telefone fixo: (XX) XXXX-XXXX
+                return valor
+                    .replace(/(\d{2})(\d)/, '($1) $2')
+                    .replace(/(\d{4})(\d)/, '$1-$2')
+                    .replace(/(-\d{4})\d+?$/, '$1');
+            } else {
+                // Celular: (XX) XXXXX-XXXX
+                return valor
+                    .replace(/(\d{2})(\d)/, '($1) $2')
+                    .replace(/(\d{5})(\d)/, '$1-$2')
+                    .replace(/(-\d{4})\d+?$/, '$1');
+            }
+        }
+
         // Script para alternar a seleção visual dos botões de tipo de profissional
         $(document).ready(function() {
+            // Máscaras de input
+            $('#Cpf').on('input', function() {
+                var valor = $(this).val();
+                $(this).val(mascaraCpf(valor));
+            });
+
+            $('#Cep').on('input', function() {
+                var valor = $(this).val();
+                $(this).val(mascaraCep(valor));
+            });
+
+            $('#Telefone1').on('input', function() {
+                var valor = $(this).val();
+                $(this).val(mascaraTelefone(valor));
+            });
+
+            $('#Telefone2').on('input', function() {
+                var valor = $(this).val();
+                $(this).val(mascaraTelefone(valor));
+            });
+
+            // Botões de tipo de profissional
             $('input[name="TipoProfissional"]').change(function() {
                 $('.btn-group-toggle label').removeClass('active');
                 $(this).parent().addClass('active');
+            });
+
+            // Carregar cidades quando o estado for selecionado
+            $('#selectEstado').change(function() {
+                var idEstado = $(this).val();
+                var $selectCidade = $('#selectCidade');
+                
+                if (idEstado) {
+                    $.ajax({
+                        url: '@Url.Action("GetCidadesByEstado", "TbProfissionals")',
+                        type: 'GET',
+                        data: { idEstado: idEstado },
+                        success: function(data) {
+                            $selectCidade.empty();
+                            $selectCidade.append('<option value="">Selecione a Cidade</option>');
+                            
+                            $.each(data, function(index, item) {
+                                $selectCidade.append($('<option></option>').val(item.value).text(item.text));
+                            });
+                            
+                            $selectCidade.prop('disabled', false);
+                        },
+                        error: function() {
+                            alert('Erro ao carregar cidades');
+                        }
+                    });
+                } else {
+                    $selectCidade.empty();
+                    $selectCidade.append('<option value="">Primeiro selecione o Estado</option>');
+                    $selectCidade.prop('disabled', true);
+                }
             });
         });
     </script>
