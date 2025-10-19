@@ -13,12 +13,12 @@ builder.Services.AddDbContext<db_ifContext>(options =>
     options.UseSqlServer(connectionString));
 builder.Services.AddDatabaseDeveloperPageExceptionFilter();
 
-builder.Services.AddDefaultIdentity<IdentityUser>(options => 
+builder.Services.AddDefaultIdentity<IdentityUser>(options =>
 {
     // Permitir login sem confirmação de email
     options.SignIn.RequireConfirmedAccount = false;
     options.SignIn.RequireConfirmedEmail = false;
-    
+
     // Configurações de senha mais flexíveis (opcional)
     options.Password.RequireDigit = false;
     options.Password.RequireLowercase = false;
@@ -32,12 +32,14 @@ builder.Services.AddControllersWithViews();
 
 var app = builder.Build();
 
-// Criar roles se não existirem
+// Criar roles se não existirem e criar usuários gerentes
 using (var scope = app.Services.CreateScope())
 {
     var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>();
-    var roles = new[] { "Medico", "Nutricionista" };
-    
+    var userManager = scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser>>();
+
+    var roles = new[] { "Medico", "Nutricionista", "GerenteMedico", "GerenteNutricionista", "GerenteGeral" };
+
     foreach (var role in roles)
     {
         if (!await roleManager.RoleExistsAsync(role))

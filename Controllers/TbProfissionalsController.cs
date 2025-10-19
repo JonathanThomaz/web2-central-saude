@@ -25,24 +25,59 @@ namespace Projeto1_Web2_IF_Jonathan.Controllers
         }
 
         // GET: TbProfissionals
-        [Authorize(Roles = "Medico,Nutricionista")]
+        [Authorize(Roles = "Medico,Nutricionista,GerenteMedico,GerenteNutricionista,GerenteGeral")]
         public async Task<IActionResult> Index()
         {
-            // Profissionais só podem ver seus próprios dados
             var userId = _userManager.GetUserId(User);
-            var profissional = await _context.TbProfissional
+            var user = await _userManager.GetUserAsync(User);
+
+            if (user == null)
+            {
+                return Forbid();
+            }
+
+            var roles = await _userManager.GetRolesAsync(user);
+
+            IQueryable<TbProfissional> query = _context.TbProfissional
                 .Include(t => t.IdCidadeNavigation)
                 .Include(t => t.IdContratoNavigation)
                     .ThenInclude(c => c.IdPlanoNavigation)
-                .Include(t => t.IdTipoAcessoNavigation)
-                .Where(t => t.IdUser == userId)
-                .ToListAsync();
-            
+                .Include(t => t.IdTipoAcessoNavigation);
+
+            // Gerentes veem profissionais conforme suas permissões
+            if (roles.Contains("GerenteMedico"))
+            {
+                // GerenteMedico vê apenas médicos (IdTipoProfissional = 1)
+                query = query.Where(t => t.IdTipoProfissional == 1);
+                ViewData["IsManager"] = true;
+                ViewData["ManagerType"] = "GerenteMedico";
+            }
+            else if (roles.Contains("GerenteNutricionista"))
+            {
+                // GerenteNutricionista vê apenas nutricionistas (IdTipoProfissional = 2)
+                query = query.Where(t => t.IdTipoProfissional == 2);
+                ViewData["IsManager"] = true;
+                ViewData["ManagerType"] = "GerenteNutricionista";
+            }
+            else if (roles.Contains("GerenteGeral"))
+            {
+                // GerenteGeral vê todos os profissionais
+                ViewData["IsManager"] = true;
+                ViewData["ManagerType"] = "GerenteGeral";
+            }
+            else
+            {
+                // Profissionais só podem ver seus próprios dados
+                query = query.Where(t => t.IdUser == userId);
+                ViewData["IsManager"] = false;
+            }
+
+            var profissional = await query.ToListAsync();
             return View(profissional);
         }
 
         // GET: TbProfissionals/Details/5
-        [Authorize(Roles = "Medico,Nutricionista")]
+        [Authorize(Roles = "Medico,Nutricionista,GerenteMedico,GerenteNutricionista,GerenteGeral")]
         public async Task<IActionResult> Details(int? id)
         {
             if (id == null)
@@ -51,24 +86,53 @@ namespace Projeto1_Web2_IF_Jonathan.Controllers
             }
 
             var userId = _userManager.GetUserId(User);
+            var user = await _userManager.GetUserAsync(User);
+
+            if (user == null)
+            {
+                return Forbid();
+            }
+
+            var roles = await _userManager.GetRolesAsync(user);
+
             var tbProfissional = await _context.TbProfissional
                 .Include(t => t.IdCidadeNavigation)
                 .Include(t => t.IdContratoNavigation)
                     .ThenInclude(c => c.IdPlanoNavigation)
                 .Include(t => t.IdTipoAcessoNavigation)
                 .FirstOrDefaultAsync(m => m.IdProfissional == id);
-            
+
             if (tbProfissional == null)
             {
                 return NotFound();
             }
 
-            // Verificar se o profissional está acessando seus próprios dados
-            if (tbProfissional.IdUser != userId)
+            // Verificar permissões
+            bool isManager = roles.Contains("GerenteMedico") || roles.Contains("GerenteNutricionista") || roles.Contains("GerenteGeral");
+
+            if (isManager)
             {
-                return Forbid();
+                // Gerentes podem ver profissionais conforme suas permissões
+                if (roles.Contains("GerenteMedico") && tbProfissional.IdTipoProfissional != 1)
+                {
+                    return Forbid(); // GerenteMedico só pode ver médicos
+                }
+                else if (roles.Contains("GerenteNutricionista") && tbProfissional.IdTipoProfissional != 2)
+                {
+                    return Forbid(); // GerenteNutricionista só pode ver nutricionistas
+                }
+                // GerenteGeral pode ver todos
+            }
+            else
+            {
+                // Profissionais só podem ver seus próprios dados
+                if (tbProfissional.IdUser != userId)
+                {
+                    return Forbid();
+                }
             }
 
+            ViewData["IsManager"] = isManager;
             return View(tbProfissional);
         }
 
@@ -78,20 +142,9 @@ namespace Projeto1_Web2_IF_Jonathan.Controllers
         {
             ViewData["IdEstado"] = new SelectList(_context.TbEstado.OrderBy(e => e.Nome), "IdEstado", "Nome");
             ViewData["IdCidade"] = new SelectList(Enumerable.Empty<TbCidade>(), "IdCidade", "Nome");
-            
-            // Carregar contratos com nome do plano e datas
-            var contratos = _context.TbContrato
-                .Include(c => c.IdPlanoNavigation)
-                .Select(c => new
-                {
-                    c.IdContrato,
-                    NomeExibicao = c.IdPlanoNavigation.Nome + " (Contrato #" + c.IdContrato + ")" +
-                                   (c.DataInicio.HasValue ? " - " + c.DataInicio.Value.ToString("dd/MM/yyyy") : "") +
-                                   (c.DataFim.HasValue ? " até " + c.DataFim.Value.ToString("dd/MM/yyyy") : "")
-                })
-                .ToList();
-            
-            ViewData["IdContrato"] = new SelectList(contratos, "IdContrato", "NomeExibicao");
+
+            // Não carregar contratos aqui - serão carregados dinamicamente via AJAX baseado no tipo de profissional
+
             return View();
         }
 
@@ -105,8 +158,40 @@ namespace Projeto1_Web2_IF_Jonathan.Controllers
                 .OrderBy(c => c.Nome)
                 .Select(c => new { value = c.IdCidade, text = c.Nome })
                 .ToList();
-            
+
             return Json(cidades);
+        }
+
+        // GET: API para buscar contratos/planos por tipo de profissional
+        [AllowAnonymous]
+        [HttpGet]
+        public JsonResult GetContratosByTipoProfissional(string tipoProfissional)
+        {
+            var contratos = _context.TbContrato
+                .Include(c => c.IdPlanoNavigation)
+                .AsEnumerable() // Traz para memória para fazer filtro de string
+                .Where(c =>
+                {
+                    if (tipoProfissional == "Medico")
+                    {
+                        return c.IdPlanoNavigation.Nome.Contains("Médico") || c.IdPlanoNavigation.Nome.Contains("Medico");
+                    }
+                    else if (tipoProfissional == "Nutricionista")
+                    {
+                        return c.IdPlanoNavigation.Nome.Contains("Nutricionista");
+                    }
+                    return false;
+                })
+                .Select(c => new
+                {
+                    value = c.IdContrato,
+                    text = c.IdPlanoNavigation.Nome + " (Contrato #" + c.IdContrato + ")" +
+                           (c.DataInicio.HasValue ? " - " + c.DataInicio.Value.ToString("dd/MM/yyyy") : "") +
+                           (c.DataFim.HasValue ? " até " + c.DataFim.Value.ToString("dd/MM/yyyy") : "")
+                })
+                .ToList();
+
+            return Json(contratos);
         }
 
         // POST: TbProfissionals/Register
@@ -122,10 +207,10 @@ namespace Projeto1_Web2_IF_Jonathan.Controllers
                 if (cpfExistente)
                 {
                     ModelState.AddModelError("Cpf", "Este CPF já está cadastrado.");
-                    
+
                     ViewData["IdEstado"] = new SelectList(_context.TbEstado.OrderBy(e => e.Nome), "IdEstado", "Nome");
                     ViewData["IdCidade"] = new SelectList(_context.TbCidade.Where(c => c.IdEstado == model.IdEstado).OrderBy(c => c.Nome), "IdCidade", "Nome", model.IdCidade);
-                    
+
                     var contratos = _context.TbContrato
                         .Include(c => c.IdPlanoNavigation)
                         .Select(c => new
@@ -137,14 +222,14 @@ namespace Projeto1_Web2_IF_Jonathan.Controllers
                         })
                         .ToList();
                     ViewData["IdContrato"] = new SelectList(contratos, "IdContrato", "NomeExibicao", model.IdContrato);
-                    
+
                     return View(model);
                 }
 
                 // Criar usuário no Identity
-                var user = new IdentityUser 
-                { 
-                    UserName = model.Email, 
+                var user = new IdentityUser
+                {
+                    UserName = model.Email,
                     Email = model.Email,
                     EmailConfirmed = true // Confirmar email automaticamente
                 };
@@ -199,7 +284,7 @@ namespace Projeto1_Web2_IF_Jonathan.Controllers
 
             ViewData["IdEstado"] = new SelectList(_context.TbEstado.OrderBy(e => e.Nome), "IdEstado", "Nome", model.IdEstado);
             ViewData["IdCidade"] = new SelectList(_context.TbCidade.Where(c => c.IdEstado == model.IdEstado).OrderBy(c => c.Nome), "IdCidade", "Nome", model.IdCidade);
-            
+
             var contratosRetorno = _context.TbContrato
                 .Include(c => c.IdPlanoNavigation)
                 .Select(c => new
@@ -211,7 +296,7 @@ namespace Projeto1_Web2_IF_Jonathan.Controllers
                 })
                 .ToList();
             ViewData["IdContrato"] = new SelectList(contratosRetorno, "IdContrato", "NomeExibicao", model.IdContrato);
-            
+
             return View(model);
         }
 
@@ -244,7 +329,7 @@ namespace Projeto1_Web2_IF_Jonathan.Controllers
         }
 
         // GET: TbProfissionals/Edit/5
-        [Authorize(Roles = "Medico,Nutricionista")]
+        [Authorize(Roles = "Medico,Nutricionista,GerenteMedico,GerenteNutricionista,GerenteGeral")]
         public async Task<IActionResult> Edit(int? id)
         {
             if (id == null)
@@ -253,17 +338,48 @@ namespace Projeto1_Web2_IF_Jonathan.Controllers
             }
 
             var userId = _userManager.GetUserId(User);
+            var user = await _userManager.GetUserAsync(User);
+
+            if (user == null)
+            {
+                return Forbid();
+            }
+
+            var roles = await _userManager.GetRolesAsync(user);
             var tbProfissional = await _context.TbProfissional.FindAsync(id);
-            
+
             if (tbProfissional == null)
             {
                 return NotFound();
             }
 
-            // Verificar se o profissional está editando seus próprios dados
-            if (tbProfissional.IdUser != userId)
+            // Verificar permissões
+            bool isManager = roles.Contains("GerenteMedico") || roles.Contains("GerenteNutricionista") || roles.Contains("GerenteGeral");
+
+            if (isManager)
             {
-                return Forbid();
+                // Gerentes podem editar profissionais conforme suas permissões
+                if (roles.Contains("GerenteMedico") && tbProfissional.IdTipoProfissional != 1)
+                {
+                    return Forbid(); // GerenteMedico só pode editar médicos
+                }
+                else if (roles.Contains("GerenteNutricionista") && tbProfissional.IdTipoProfissional != 2)
+                {
+                    return Forbid(); // GerenteNutricionista só pode editar nutricionistas
+                }
+                // GerenteGeral pode editar todos
+                ViewData["IsManager"] = true;
+                ViewData["CanEditCpf"] = true; // Gerentes podem editar CPF
+            }
+            else
+            {
+                // Profissionais só podem editar seus próprios dados
+                if (tbProfissional.IdUser != userId)
+                {
+                    return Forbid();
+                }
+                ViewData["IsManager"] = false;
+                ViewData["CanEditCpf"] = false; // Profissionais não podem editar CPF
             }
 
             // Obter o IdEstado da cidade selecionada
@@ -272,7 +388,7 @@ namespace Projeto1_Web2_IF_Jonathan.Controllers
 
             ViewData["IdEstado"] = new SelectList(_context.TbEstado.OrderBy(e => e.Nome), "IdEstado", "Nome", idEstado);
             ViewData["IdCidade"] = new SelectList(_context.TbCidade.Where(c => c.IdEstado == idEstado).OrderBy(c => c.Nome), "IdCidade", "Nome", tbProfissional.IdCidade);
-            
+
             var contratos = _context.TbContrato
                 .Include(c => c.IdPlanoNavigation)
                 .Select(c => new
@@ -284,7 +400,7 @@ namespace Projeto1_Web2_IF_Jonathan.Controllers
                 })
                 .ToList();
             ViewData["IdContrato"] = new SelectList(contratos, "IdContrato", "NomeExibicao", tbProfissional.IdContrato);
-            
+
             ViewData["IdTipoAcesso"] = new SelectList(_context.TbTipoAcesso, "IdTipoAcesso", "Nome", tbProfissional.IdTipoAcesso);
             return View(tbProfissional);
         }
@@ -294,7 +410,7 @@ namespace Projeto1_Web2_IF_Jonathan.Controllers
         // For more details, see http://go.microsoft.com/fwlink/?LinkId=317598.
         [HttpPost]
         [ValidateAntiForgeryToken]
-        [Authorize(Roles = "Medico,Nutricionista")]
+        [Authorize(Roles = "Medico,Nutricionista,GerenteMedico,GerenteNutricionista,GerenteGeral")]
         public async Task<IActionResult> Edit(int id, [Bind("IdProfissional,IdTipoProfissional,IdContrato,IdTipoAcesso,IdCidade,IdUser,Nome,Cpf,CrmCrn,Especialidade,Logradouro,Numero,Bairro,Cep,Cidade,Estado,Ddd1,Ddd2,Telefone1,Telefone2,Salario")] TbProfissional tbProfissional)
         {
             if (id != tbProfissional.IdProfissional)
@@ -303,16 +419,48 @@ namespace Projeto1_Web2_IF_Jonathan.Controllers
             }
 
             var userId = _userManager.GetUserId(User);
-            var profissionalOriginal = await _context.TbProfissional.AsNoTracking().FirstOrDefaultAsync(p => p.IdProfissional == id);
+            var user = await _userManager.GetUserAsync(User);
 
-            // Verificar se o profissional está editando seus próprios dados
-            if (profissionalOriginal == null || profissionalOriginal.IdUser != userId)
+            if (user == null)
             {
                 return Forbid();
             }
 
-            // Garantir que o CPF não seja alterado
-            tbProfissional.Cpf = profissionalOriginal.Cpf;
+            var roles = await _userManager.GetRolesAsync(user);
+            var profissionalOriginal = await _context.TbProfissional.AsNoTracking().FirstOrDefaultAsync(p => p.IdProfissional == id);
+
+            if (profissionalOriginal == null)
+            {
+                return NotFound();
+            }
+
+            // Verificar permissões
+            bool isManager = roles.Contains("GerenteMedico") || roles.Contains("GerenteNutricionista") || roles.Contains("GerenteGeral");
+
+            if (isManager)
+            {
+                // Gerentes podem editar profissionais conforme suas permissões
+                if (roles.Contains("GerenteMedico") && profissionalOriginal.IdTipoProfissional != 1)
+                {
+                    return Forbid();
+                }
+                else if (roles.Contains("GerenteNutricionista") && profissionalOriginal.IdTipoProfissional != 2)
+                {
+                    return Forbid();
+                }
+                // GerenteGeral pode editar todos
+                // Gerentes PODEM editar CPF - não aplicamos restrição
+            }
+            else
+            {
+                // Profissionais só podem editar seus próprios dados
+                if (profissionalOriginal.IdUser != userId)
+                {
+                    return Forbid();
+                }
+                // Garantir que o CPF não seja alterado para profissionais
+                tbProfissional.Cpf = profissionalOriginal.Cpf;
+            }
 
             if (ModelState.IsValid)
             {
@@ -334,14 +482,14 @@ namespace Projeto1_Web2_IF_Jonathan.Controllers
                 }
                 return RedirectToAction(nameof(Index));
             }
-            
+
             // Obter o IdEstado da cidade selecionada
             var cidadeEdit = await _context.TbCidade.FindAsync(tbProfissional.IdCidade);
             var idEstadoEdit = cidadeEdit?.IdEstado;
 
             ViewData["IdEstado"] = new SelectList(_context.TbEstado.OrderBy(e => e.Nome), "IdEstado", "Nome", idEstadoEdit);
             ViewData["IdCidade"] = new SelectList(_context.TbCidade.Where(c => c.IdEstado == idEstadoEdit).OrderBy(c => c.Nome), "IdCidade", "Nome", tbProfissional.IdCidade);
-            
+
             var contratosEdit = _context.TbContrato
                 .Include(c => c.IdPlanoNavigation)
                 .Select(c => new
@@ -353,14 +501,120 @@ namespace Projeto1_Web2_IF_Jonathan.Controllers
                 })
                 .ToList();
             ViewData["IdContrato"] = new SelectList(contratosEdit, "IdContrato", "NomeExibicao", tbProfissional.IdContrato);
-            
+
             ViewData["IdTipoAcesso"] = new SelectList(_context.TbTipoAcesso, "IdTipoAcesso", "Nome", tbProfissional.IdTipoAcesso);
+
+            ViewData["IsManager"] = isManager;
+            ViewData["CanEditCpf"] = isManager;
+
             return View(tbProfissional);
         }
 
-        // Delete não permitido para profissionais
         // GET: TbProfissionals/Delete/5
-        // POST: TbProfissionals/Delete/5 - Removidos conforme requisitos
+        [Authorize(Roles = "GerenteMedico,GerenteNutricionista,GerenteGeral")]
+        public async Task<IActionResult> Delete(int? id)
+        {
+            if (id == null)
+            {
+                return NotFound();
+            }
+
+            var user = await _userManager.GetUserAsync(User);
+
+            if (user == null)
+            {
+                return Forbid();
+            }
+
+            var roles = await _userManager.GetRolesAsync(user);
+
+            var tbProfissional = await _context.TbProfissional
+                .Include(t => t.IdCidadeNavigation)
+                .Include(t => t.IdContratoNavigation)
+                    .ThenInclude(c => c.IdPlanoNavigation)
+                .Include(t => t.IdTipoAcessoNavigation)
+                .FirstOrDefaultAsync(m => m.IdProfissional == id);
+
+            if (tbProfissional == null)
+            {
+                return NotFound();
+            }
+
+            // Verificar permissões do gerente
+            if (roles.Contains("GerenteMedico") && tbProfissional.IdTipoProfissional != 1)
+            {
+                return Forbid();
+            }
+            else if (roles.Contains("GerenteNutricionista") && tbProfissional.IdTipoProfissional != 2)
+            {
+                return Forbid();
+            }
+
+            // Verificar se o profissional possui pacientes cadastrados
+            var temPacientes = await _context.TbMedicoPaciente
+                .AnyAsync(mp => mp.IdProfissional == id);
+
+            if (temPacientes)
+            {
+                ViewData["CanDelete"] = false;
+                ViewData["DeleteMessage"] = "Este profissional não pode ser excluído pois possui pacientes cadastrados.";
+            }
+            else
+            {
+                ViewData["CanDelete"] = true;
+            }
+
+            return View(tbProfissional);
+        }
+
+        // POST: TbProfissionals/Delete/5
+        [HttpPost, ActionName("Delete")]
+        [ValidateAntiForgeryToken]
+        [Authorize(Roles = "GerenteMedico,GerenteNutricionista,GerenteGeral")]
+        public async Task<IActionResult> DeleteConfirmed(int id)
+        {
+            var user = await _userManager.GetUserAsync(User);
+
+            if (user == null)
+            {
+                return Forbid();
+            }
+
+            var roles = await _userManager.GetRolesAsync(user);
+
+            var tbProfissional = await _context.TbProfissional.FindAsync(id);
+
+            if (tbProfissional == null)
+            {
+                return NotFound();
+            }
+
+            // Verificar permissões do gerente
+            if (roles.Contains("GerenteMedico") && tbProfissional.IdTipoProfissional != 1)
+            {
+                return Forbid();
+            }
+            else if (roles.Contains("GerenteNutricionista") && tbProfissional.IdTipoProfissional != 2)
+            {
+                return Forbid();
+            }
+
+            // Verificar se o profissional possui pacientes cadastrados
+            var temPacientes = await _context.TbMedicoPaciente
+                .AnyAsync(mp => mp.IdProfissional == id);
+
+            if (temPacientes)
+            {
+                TempData["ErrorMessage"] = "Este profissional não pode ser excluído pois possui pacientes cadastrados.";
+                return RedirectToAction(nameof(Index));
+            }
+
+            _context.TbProfissional.Remove(tbProfissional);
+            await _context.SaveChangesAsync();
+
+            TempData["SuccessMessage"] = "Profissional excluído com sucesso.";
+            return RedirectToAction(nameof(Index));
+        }
 
         private bool TbProfissionalExists(int id)
         {

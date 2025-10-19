@@ -147,14 +147,23 @@
                     <hr class="my-4">
 
                     <!-- Dados de Contrato -->
-                    <h5 class="mb-3">Dados de Contrato</h5>
+                    <h5 class="mb-3">
+                        <i class="fas fa-file-contract"></i> Dados de Contrato
+                    </h5>
                     <div class="row">
                         <div class="col-md-12 mb-3">
-                            <label asp-for="IdContrato" class="control-label"></label>
-                            <select asp-for="IdContrato" class="form-control" asp-items="ViewBag.IdContrato">
-                                <option value="">Selecione o tipo de contrato</option>
+                            <label class="control-label">
+                                <i class="fas fa-clipboard-list"></i> Contrato *
+                            </label>
+                            <select asp-for="IdContrato" class="form-control" id="IdContrato">
+                                <option value="">Primeiro selecione o tipo de profissional acima</option>
                             </select>
                             <span asp-validation-for="IdContrato" class="text-danger"></span>
+                            <small class="form-text text-muted">
+                                <i class="fas fa-info-circle"></i> 
+                                Os planos disponíveis são filtrados automaticamente com base no tipo de profissional selecionado 
+                                (Médico ou Nutricionista).
+                            </small>
                         </div>
                     </div>
 
@@ -239,7 +248,57 @@
             $('input[name="TipoProfissional"]').change(function() {
                 $('.btn-group-toggle label').removeClass('active');
                 $(this).parent().addClass('active');
+                
+                // Carregar contratos/planos baseados no tipo de profissional
+                var tipoProfissional = $(this).val();
+                console.log('Tipo de profissional alterado para:', tipoProfissional);
+                
+                carregarContratos(tipoProfissional);
             });
+
+            // Carregar contratos inicialmente para o tipo selecionado (Medico por padrão)
+            var tipoProfissionalInicial = $('input[name="TipoProfissional"]:checked').val();
+            if (tipoProfissionalInicial) {
+                console.log('Carregando contratos iniciais para:', tipoProfissionalInicial);
+                carregarContratos(tipoProfissionalInicial);
+            }
+
+            // Função para carregar contratos baseados no tipo de profissional
+            function carregarContratos(tipoProfissional) {
+                var $selectContrato = $('#IdContrato');
+                
+                // Mostrar mensagem de carregamento
+                $selectContrato.empty();
+                $selectContrato.append('<option value="">Carregando planos...</option>');
+                $selectContrato.prop('disabled', true);
+                
+                $.ajax({
+                    url: '@Url.Action("GetContratosByTipoProfissional", "TbProfissionals")',
+                    type: 'GET',
+                    data: { tipoProfissional: tipoProfissional },
+                    success: function(data) {
+                        $selectContrato.empty();
+                        
+                        if (data.length > 0) {
+                            $selectContrato.append('<option value="">Selecione o plano de contrato</option>');
+                            
+                            $.each(data, function(index, item) {
+                                $selectContrato.append($('<option></option>').val(item.value).text(item.text));
+                            });
+                        } else {
+                            $selectContrato.append('<option value="">Nenhum plano disponível para ' + 
+                                (tipoProfissional === 'Medico' ? 'Médicos' : 'Nutricionistas') + '</option>');
+                        }
+                        
+                        $selectContrato.prop('disabled', false);
+                    },
+                    error: function() {
+                        $selectContrato.empty();
+                        $selectContrato.append('<option value="">Erro ao carregar planos. Tente novamente.</option>');
+                        $selectContrato.prop('disabled', false);
+                    }
+                });
+            }
 
             // Carregar cidades quando o estado for selecionado
             $('#selectEstado').change(function() {
